@@ -57,7 +57,7 @@ jobs:
         run: |
           export X4_RUNTIME_MODULES="$OO_PS4_TOOLCHAIN/bin/data/modules"
           FLAGS="X4_RECEIVER_NACK=1 X4_NACK_GRACE_MS=45 X4_RUMBLE=1 X4_INGRESS_MODE=mpsc X4_VIDEO_CAPACITY_1080=1 X4_VIDEO_PROBE=0 X4_STREAM_PROFILE=1 X4_PUBLIC=1"
-          make -j2 $FLAGS all
+          make -k -j2 $FLAGS all
           X4_PACKAGE_MODE=public X4_STREAM_PROFILE=1 X4_PUBLIC=1 bash scripts/empaquetar.sh
 
       - name: Publicar o PKG
