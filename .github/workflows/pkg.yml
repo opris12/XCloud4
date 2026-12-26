@@ -1,0 +1,65 @@
+name: Gerar PKG
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pkg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ferramentas
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld cmake ninja-build >/dev/null
+
+      - name: OpenOrbis v0.5.4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/oo"
+          gh release download v0.5.4 --repo OpenOrbis/OpenOrbis-PS4-Toolchain --pattern toolchain-llvm-18.tar.gz --dir "$RUNNER_TEMP"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/toolchain-llvm-18.tar.gz" | sha256sum --check - || echo "AVISO: hash diferente do BUILDING.md"
+          tar -xzf "$RUNNER_TEMP/toolchain-llvm-18.tar.gz" -C "$RUNNER_TEMP/oo"
+          SDK="$(dirname "$(find "$RUNNER_TEMP/oo" -name link.x | head -n 1)")"
+          chmod -R +x "$SDK/bin"
+          echo "OO_PS4_TOOLCHAIN=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/bin/linux" >> "$GITHUB_PATH"
+
+      - name: Mostrar cabeçalhos de teclado e mouse
+        run: |
+          cd "$OO_PS4_TOOLCHAIN"
+          ls include/orbis | grep -iE 'mouse|keyboard|ime|hid' || true
+          ls lib | grep -iE 'mouse|keyboard|ime|hid' || true
+          for f in include/orbis/Mouse.h include/orbis/_types/mouse.h include/orbis/ImeDialog.h include/orbis/Keyboard.h include/orbis/DbgKeyboard.h include/orbis/_types/ime*.h include/orbis/Ime.h; do
+            [ -f "$f" ] && { echo "===== $f"; cat "$f"; }
+          done
+          ls -R bin/data/modules; for f in bin/data/modules/*.prx; do echo "$f $(head -c4 "$f" | xxd -p)"; done
+
+      - name: Empacotador
+        run: bash scripts/preparar-empaquetador.sh
+
+      - name: Cache das bibliotecas
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/xcloud4/webrtc-clean-21
+          key: webrtc-${{ hashFiles('scripts/webrtc/**') }}
+
+      - name: Compilar bibliotecas WebRTC
+        run: test -f ~/.local/share/xcloud4/webrtc-clean-21/prefix/lib/libopus.a || bash scripts/webrtc/build_native.sh
+
+      - name: Compilar e empacotar
+        run: |
+          export X4_RUNTIME_MODULES="$OO_PS4_TOOLCHAIN/bin/data/modules"
+          FLAGS="X4_RECEIVER_NACK=1 X4_NACK_GRACE_MS=45 X4_RUMBLE=1 X4_INGRESS_MODE=mpsc X4_VIDEO_CAPACITY_1080=1 X4_VIDEO_PROBE=0 X4_STREAM_PROFILE=1 X4_PUBLIC=1"
+          make -j2 $FLAGS all
+          X4_PACKAGE_MODE=public X4_STREAM_PROFILE=1 X4_PUBLIC=1 bash scripts/empaquetar.sh
+
+      - name: Publicar o PKG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "kbm-${{ github.run_number }}" dist/*.pkg --repo "$GITHUB_REPOSITORY" --title "XCloud4 build ${{ github.run_number }}" --notes "Compilação da cópia. Código fonte neste repositório (GPL-3.0). Ainda não testado em console."
