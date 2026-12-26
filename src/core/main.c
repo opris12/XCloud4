@@ -25,6 +25,7 @@
 #endif
 #include "../video/display.h"
 #include "../input/controller.h"
+#include "../input/kbm.h"
 #include "../ui/screen.h"
 #include "../ui/lang.h"
 #include "../ui/catalog_gui.h"
@@ -1210,6 +1211,7 @@ reopen_interface:;
             pad_view.assigned[0]=primary.handle>=0;
         }
         controller=primary;
+        x4_kbm_poll(sceKernelGetProcessTime());
 #if X4_STREAM_PROFILE
         if(live&&screen.page==6&&x4_auth_busy(auth))
             x4_live_media_stream_note_controller_read(live,controller_read_at);
@@ -1292,6 +1294,7 @@ reopen_interface:;
                     filtered.data.buttons&=~hud_chord;
                 }
                 x4_controller_gamepad(&filtered, &gamepad);
+                x4_kbm_apply(&gamepad);
                 if (x4_touch_menu_is_nexus_active(&touch_menu, controller_read_at)) {
                     gamepad.buttons |= X4_GAMEPAD_NEXUS;
                 }
