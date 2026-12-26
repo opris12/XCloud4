@@ -42,6 +42,17 @@ jobs:
       - name: Compilar bibliotecas WebRTC
         run: test -f ~/.local/share/xcloud4/webrtc-clean-21/prefix/lib/libopus.a || bash scripts/webrtc/build_native.sh
 
+      # A chave pública do atualizador oficial não está no código publicado.
+      # Usamos uma chave descartável: esta cópia recusa atualizações automáticas,
+      # que de outra forma apagariam o teclado e o mouse.
+      - name: Desligar atualizações automáticas
+        run: |
+          openssl ecparam -name prime256v1 -genkey -noout | openssl ec -pubout -out "$RUNNER_TEMP/fork_pubkey.pem"
+          mkdir -p build/update
+          echo "sem chave oficial" > src/update/release_pubkey.pem
+          touch -d 2000-01-01 src/update/release_pubkey.pem
+          python3 tools/embed_update_pubkey.py "$RUNNER_TEMP/fork_pubkey.pem" build/update/pubkey51.h
+
       - name: Compilar e empacotar
         run: |
           export X4_RUNTIME_MODULES="$OO_PS4_TOOLCHAIN/bin/data/modules"
